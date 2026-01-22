@@ -1,0 +1,114 @@
+# Modern API Application
+# .NET 8 app running on Linux node pool
+# Demonstrates the modernization path - newer apps use Linux containers
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: app-modern-api
+  labels:
+    app-team: platform-team
+    environment: demo
+    workload-type: modern
+
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: api-quota
+  namespace: app-modern-api
+spec:
+  hard:
+    requests.cpu: "1"
+    requests.memory: 2Gi
+    limits.cpu: "2"
+    limits.memory: 4Gi
+    pods: "10"
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+  namespace: app-modern-api
+data:
+  APP_DISPLAY_NAME: "Modern Platform API"
+  APP_VERSION: "3.2.0"
+  FRAMEWORK_VERSION: ".NET 8.0"
+  TEAM_OWNER: "Platform Team"
+  DEPLOYED_DATE: "2024-11-01"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: modern-api
+  namespace: app-modern-api
+  labels:
+    app: modern-api
+    tier: backend
+    version: "3.2.0"
+    framework: dotnet-8.0
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: modern-api
+  template:
+    metadata:
+      labels:
+        app: modern-api
+        tier: backend
+        version: "3.2.0"
+        framework: dotnet-8.0
+    spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+      containers:
+      - name: api
+        image: mcr.microsoft.com/dotnet/samples:aspnetapp
+        ports:
+        - containerPort: 8080
+          name: http
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "250m"
+        envFrom:
+        - configMapRef:
+            name: api-config
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 15
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: modern-api-svc
+  namespace: app-modern-api
+  labels:
+    app: modern-api
+    version: "3.2.0"
+spec:
+  type: LoadBalancer
+  selector:
+    app: modern-api
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+    protocol: TCP
